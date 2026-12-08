@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Star Cat — Crystal Runner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4efff;color:#292036;font-family:system-ui,sans-serif}
+main{max-width:680px;margin:auto;padding:12px}
+header,.hud{display:flex;justify-content:space-between;align-items:center;padding:8px 4px}
+h1{font-size:22px;margin:0}.muted{font-size:12px;color:#8877a9}
+canvas{display:block;width:100%;height:300px;border:2px solid #d6c5fa;border-radius:20px;touch-action:manipulation}
+button{border:0;border-radius:25px;padding:12px 24px;background:#7445ce;color:white;font-size:16px;font-weight:bold}
+.shop{background:#e9defd;border-radius:16px;padding:14px;margin:8px 0}
+#overlay{position:absolute;inset:0;background:#eee7facc;display:flex;align-items:center;justify-content:center;text-align:center;border-radius:18px}
+#stage{position:relative}#play{padding:13px 34px}
+</style>
+</head>
+<body><main>
+<header><div><h1>✦ Star Cat ✦</h1><div id="level" class="muted">Level 1 · Dreamland</div></div><div style="text-align:right"><span class="muted">SCORE</span><br><b id="score" style="font-size:24px;color:#7445ce">0</b></div></header>
+<div id="stage"><canvas id="game"></canvas><div id="overlay"><div><div style="font-size:40px">🐈‍⬛ ✦</div><b id="title" style="font-size:24px">Star Cat</b><p id="desc">Собирай кристаллы и перепрыгивай звёзды!</p><button id="play">ИГРАТЬ ✦</button></div></div></div>
+<div class="hud"><b style="color:#7547d1">💎 <span id="wallet">0</span></b><button id="jump">ПРЫЖОК ↑</button></div>
+<div class="shop"><div style="display:flex;justify-content:space-between;align-items:center"><div><b>✨ Магазин</b><div class="muted">Ускорение на 8 секунд</div></div><button id="buy">💎 20</button></div><div id="status" class="muted" style="margin-top:8px">Купи ускорение для быстрого забега!</div></div>
+<div class="muted" style="text-align:center">🌸 Dreamland · 🌌 Galaxy · 🔮 Crystal World · 🌑 Shadow Realm</div>
+<p class="muted" style="text-align:center">Управление: касайся игрового поля или кнопки прыжка. Можно играть на телефоне и компьютере.</p>
+</main>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d'),$=id=>document.getElementById(id);
+let W=600,playing=false,score=0,frame=0,level=1,speed=4,obs=[],gems=[],lastObs=0,lastGem=0,boost=0,wallet=0;
+let cat={x:100,y:220,vy:0,ground:true};
+const names=['Dreamland','Galaxy','Crystal World','Shadow Realm','Golden Sky'];
+const themes=[['#f3edff','#e2d6fa','#c4a8ee','#ffce55'],['#171e45','#28315c','#7a79c8','#f4baff'],['#e0f8ff','#c2e9f4','#7bc6dc','#61a8f4'],['#25212f','#3b344a','#79628e','#d6a5ff'],['#fff3ce','#f5df9c','#d6b568','#ff9d38']];
+function resize(){W=c.parentElement.clientWidth;c.width=W*2;c.height=600;ctx.setTransform(2,0,0,2,0,0);cat.x=Math.min(100,W*.22)}
+window.addEventListener('resize',resize);resize();
+function hud(){$('wallet').textContent=wallet;$('score').textContent=score;$('level').textContent='Level '+level+' · '+names[(level-1)%5]}
+function diamond(x,y,r=10){ctx.save();ctx.translate(x,y);ctx.fillStyle='#a875ff';ctx.strokeStyle='#7040d0';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-r);ctx.lineTo(r*.7,0);ctx.lineTo(0,r);ctx.lineTo(-r*.7,0);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()}
+function star(x,y,r,col){ctx.save();ctx.shadowColor=col;ctx.shadowBlur=10;ctx.fillStyle=col;ctx.beginPath();for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.42:r;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}ctx.closePath();ctx.fill();ctx.restore()}
+function obstacle(o){
+ctx.save();ctx.translate(o.x,230);
+ctx.shadowColor=o.col;ctx.shadowBlur=12;
+if(o.type===0){ // spiky star
+star(0,-o.h/2,o.r,o.col);
+}else if(o.type===1){ // crystal cluster
+ctx.fillStyle=o.col;ctx.strokeStyle='#ffffffaa';ctx.lineWidth=2;
+ctx.beginPath();ctx.moveTo(-o.r,-4);ctx.lineTo(-o.r*.4,-o.h);ctx.lineTo(3,-o.h*.7);ctx.lineTo(o.r,0);ctx.lineTo(4,4);ctx.lineTo(-o.r*.5,5);ctx.closePath();ctx.fill();ctx.stroke();
+}else if(o.type===2){ // little floating meteor
+ctx.fillStyle='#9b6bd9';ctx.strokeStyle='#e1caff';ctx.lineWidth=2;
+ctx.beginPath();ctx.moveTo(-o.r,-o.h*.5);ctx.quadraticCurveTo(-o.r*1.3,-o.h,-2,-o.h*.7);ctx.quadraticCurveTo(o.r,-o.h*.8,o.r,o.h*.15);ctx.quadraticCurveTo(2,o.h*.6,-o.r*.4,o.h*.3);ctx.closePath();ctx.fill();ctx.stroke();
+ctx.fillStyle='#d5b9ff';ctx.beginPath();ctx.arc(-3,-o.h*.35,3,0,Math.PI*2);ctx.fill();
+}else{ // glowing thorn
+ctx.fillStyle=o.col;ctx.strokeStyle='#fff7';ctx.lineWidth=2;
+ctx.beginPath();ctx.moveTo(-o.r,0);ctx.lineTo(-o.r*.3,-o.h);ctx.lineTo(o.r*.2,-o.h*.45);ctx.lineTo(o.r,0);ctx.closePath();ctx.fill();ctx.stroke();
+}
+ctx.restore()}
+function drawCat(x,y){
+const bob=cat.ground?Math.sin(frame*.22)*2:0;
+const run=cat.ground?Math.sin(frame*.32)*7:Math.sin(frame*.18)*3;
+const tailWave=Math.sin(frame*.16)*10;
+ctx.save();ctx.translate(x,y+bob);
+ctx.fillStyle='#29262f';ctx.strokeStyle='#17151d';ctx.lineWidth=3;
+// wagging tail
+ctx.beginPath();ctx.moveTo(-20,-24);ctx.quadraticCurveTo(-58,-50-tailWave,-53,-80);ctx.quadraticCurveTo(-45,-97,-35,-80);ctx.quadraticCurveTo(-48,-60,-18,-48);ctx.fill();ctx.stroke();
+// body
+ctx.beginPath();ctx.ellipse(0,-28,27,34,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+// animated legs
+ctx.save();ctx.translate(-15,-8);ctx.rotate(cat.ground?run*.025:-.35);
+ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-8,9);ctx.lineTo(-6,18);ctx.lineTo(5,18);ctx.lineTo(8,0);ctx.fill();ctx.stroke();ctx.restore();
+ctx.save();ctx.translate(14,-8);ctx.rotate(cat.ground?-run*.025:.25);
+ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-5,9);ctx.lineTo(2,18);ctx.lineTo(13,17);ctx.lineTo(8,0);ctx.fill();ctx.stroke();ctx.restore();
+// head and ears
+ctx.beginPath();ctx.moveTo(-29,-54);ctx.lineTo(-34,-91);ctx.lineTo(-10,-72);ctx.quadraticCurveTo(8,-82,26,-72);ctx.lineTo(40,-99);ctx.lineTo(43,-54);ctx.quadraticCurveTo(50,-28,20,-21);ctx.quadraticCurveTo(-18,-18,-29,-54);ctx.fill();ctx.stroke();
+// yellow cheek marking
+ctx.fillStyle='#ffcf68';ctx.beginPath();ctx.moveTo(-27,-56);ctx.quadraticCurveTo(-18,-46,-6,-45);ctx.lineTo(-17,-28);ctx.quadraticCurveTo(-30,-31,-33,-48);ctx.fill();
+// muzzle
+ctx.fillStyle='#514c59';ctx.beginPath();ctx.ellipse(15,-40,17,11,0,0,Math.PI*2);ctx.fill();
+// purple eyes
+ctx.fillStyle='#8c55ef';ctx.beginPath();ctx.ellipse(-12,-55,8,5,0,0,Math.PI*2);ctx.ellipse(19,-55,8,5,0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='#ffbd60';ctx.beginPath();ctx.ellipse(-9,-54,3,4,0,0,Math.PI*2);ctx.ellipse(22,-54,3,4,0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='#19151f';ctx.beginPath();ctx.arc(7,-36,3,0,Math.PI*2);ctx.fill();
+// crystals bob and sparkle
+const crystalBob=Math.sin(frame*.24)*2;
+ctx.save();ctx.translate(0,crystalBob);
+ctx.fillStyle='#8351e8';ctx.shadowColor='#b58aff';ctx.shadowBlur=10;
+ctx.beginPath();ctx.moveTo(-38,-107);ctx.lineTo(-32,-117);ctx.lineTo(-24,-110);ctx.lineTo(-29,-102);ctx.closePath();ctx.fill();
+ctx.beginPath();ctx.moveTo(44,-110);ctx.lineTo(50,-121);ctx.lineTo(57,-111);ctx.lineTo(50,-103);ctx.closePath();ctx.fill();
+ctx.shadowBlur=0;ctx.restore();ctx.restore()}
+function reset(){score=0;frame=0;level=1;speed=4;obs=[];gems=[];lastObs=0;lastGem=0;boost=0;cat.y=220;cat.vy=0;cat.ground=true;playing=true;$('overlay').style.display='none';hud()}
+function hop(){if(!playing){reset();return}if(cat.ground){cat.vy=-12.5;cat.ground=false}}
+$('play').onclick=e=>{e.stopPropagation();reset()};$('jump').onclick=e=>{e.stopPropagation();hop()};c.addEventListener('pointerdown',hop);
+$('overlay').addEventListener('pointerdown',e=>{if(e.target!==$('play'))reset()});
+document.addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();hop()}});
+$('buy').onclick=()=>{if(wallet<20){$('status').textContent='Не хватает кристаллов! Собери 💎';return}if(boost>0){$('status').textContent='Ускорение уже действует!';return}wallet-=20;boost=480;$('status').textContent='⚡ Ускорение активировано!';hud()};
+function update(){let t=themes[(level-1)%5];ctx.clearRect(0,0,W,300);let sky=ctx.createLinearGradient(0,0,0,300);sky.addColorStop(0,t[0]);sky.addColorStop(1,t[1]);ctx.fillStyle=sky;ctx.fillRect(0,0,W,300);
+ctx.globalAlpha=.16;ctx.fillStyle=t[2];for(let j=0;j<3;j++){ctx.beginPath();ctx.ellipse((j*230-frame*.12)% (W+160)-70,210+j*7,145,35,0,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+for(let i=0;i<10;i++)star((i*91-frame*.2%W+W)%W,25+(i%4)*40,3,t[2]);ctx.strokeStyle=t[2];ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,230);ctx.lineTo(W,230);ctx.stroke();ctx.fillStyle=t[1];ctx.fillRect(0,232,W,68);
+if(playing){frame++;score=Math.floor(frame/5);level=Math.floor(score/500)+1;speed=4+(level-1)*.55+(boost>0?2:0);if(boost>0)boost--;if(boost===0)$('status').textContent='Купи ускорение для быстрого забега!';cat.vy+=.58;cat.y+=cat.vy;if(cat.y>=220){cat.y=220;cat.vy=0;cat.ground=true}if(frame-lastObs>Math.max(42,95-level*6)){obs.push({x:W+20,r:20+Math.random()*8,h:35+Math.random()*18,type:Math.floor(Math.random()*4),col:['#ffce55','#a875ff','#6bcaf2','#ff83b9'][(Math.floor(Math.random()*4))]});lastObs=frame}if(frame-lastGem>90){gems.push({x:W+30,y:140+Math.random()*40});lastGem=frame}obs.forEach(o=>o.x-=speed);gems.forEach(g=>g.x-=speed);obs=obs.filter(o=>o.x>-40);gems=gems.filter(g=>g.x>-30);for(let g of gems){if(Math.abs(g.x-cat.x)<30&&Math.abs(g.y-(cat.y-45))<35){wallet++;g.x=-100;hud()}}for(let o of obs){if(Math.abs(o.x-cat.x)<o.r+15&&cat.y>195){playing=false;$('overlay').style.display='flex';$('title').textContent='Игра окончена ✦';$('desc').textContent='Счёт: '+score+' · Уровень '+level;$('play').textContent='ЕЩЁ РАЗ';break}}hud()}
+obs.forEach(o=>obstacle(o));gems.forEach(g=>diamond(g.x,g.y,11));drawCat(cat.x,cat.y);requestAnimationFrame(update)}
+update();
+})();
+</script></body></html>
